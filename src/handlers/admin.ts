@@ -12,10 +12,12 @@ import {
   savePaystackSecrets,
 } from '../adapters/settings';
 import { outcomeOf } from '../domain/dispute';
+import { isSimulated } from '../domain/response';
 import { signPaystackBody } from '../domain/signature';
 import {
   buildPaystackDisputeEvent,
   newSimDispute,
+  simDisputeFromSnapshot,
   type SimDispute,
   type SimScenario,
 } from '../domain/simulator';
@@ -40,6 +42,7 @@ export interface SettingsInput {
 export interface TestDisputeInput {
   scenario?: SimScenario;
   hoursUntilDue?: number;
+  disputeKey?: string;
 }
 
 class UserError extends Error {}
@@ -140,6 +143,13 @@ async function sendTestDispute(input: TestDisputeInput) {
     const hours = Number.isFinite(input.hoursUntilDue) ? Number(input.hoursUntilDue) : 16;
     dispute = newSimDispute(now, Math.min(Math.max(hours, -2), 72), now.getTime() % 1_000_000_000);
     await kvs.set(LAST_SIM_KEY, dispute);
+  } else if (input.disputeKey) {
+    const record = await kvsStore.getDispute(input.disputeKey);
+    dispute =
+      record && outcomeOf(record.snapshot) === 'open'
+        ? (simDisputeFromSnapshot(record.snapshot, record.createdAt) ?? undefined)
+        : undefined;
+    if (!dispute) throw new UserError('Only open simulator disputes can be updated here.');
   } else {
     dispute = await kvs.get<SimDispute>(LAST_SIM_KEY);
     if (!dispute) throw new UserError('Send a new dispute first, then remind or resolve it.');
@@ -179,6 +189,7 @@ async function recentDisputes() {
       dueAt: r.snapshot.dueAt,
       lastEvent: r.timeline.at(-1)?.kind ?? null,
       updatedAt: r.updatedAt,
+      simulated: isSimulated(r.snapshot),
     }));
 }
 

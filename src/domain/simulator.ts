@@ -1,3 +1,6 @@
+import type { DisputeSnapshot } from './dispute';
+import { isSimulated } from './response';
+
 export type SimScenario = 'create' | 'remind' | 'resolve-won' | 'resolve-lost' | 'resolve-timeout';
 
 export interface SimDispute {
@@ -59,6 +62,27 @@ export function newSimDispute(now: Date, hoursUntilDue: number, seed: number): S
     message: pick.message,
     createdAt: now.toISOString(),
     dueAt: new Date(now.getTime() + hoursUntilDue * 3_600_000).toISOString(),
+  };
+}
+
+/** Rebuilds a simulator dispute from its stored snapshot, so any open test dispute can be reminded or resolved. */
+export function simDisputeFromSnapshot(
+  snapshot: DisputeSnapshot,
+  createdAt: string,
+): SimDispute | null {
+  if (!isSimulated(snapshot) || !snapshot.dueAt) return null;
+  const seed = parseInt(snapshot.transactionReference.slice('dd-test-'.length), 36);
+  const [firstName = '', ...rest] = (snapshot.customerName ?? '').split(' ');
+  return {
+    id: Number(snapshot.providerDisputeId),
+    transactionId: 5000000000 + seed,
+    reference: snapshot.transactionReference,
+    amountMinor: snapshot.amountMinor,
+    category: snapshot.category === 'fraud' ? 'fraud' : 'chargeback',
+    customer: { firstName, lastName: rest.join(' '), email: snapshot.customerEmail ?? '' },
+    message: snapshot.customerMessage ?? '',
+    createdAt,
+    dueAt: snapshot.dueAt,
   };
 }
 

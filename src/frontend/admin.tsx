@@ -45,6 +45,7 @@ interface DisputeRow {
   dueAt: string | null;
   lastEvent: string | null;
   updatedAt: string;
+  simulated: boolean;
 }
 
 interface DeadLetterRow {
@@ -120,6 +121,8 @@ function App() {
   const [signingSecret, setSigningSecret] = useState('');
   const [scenario, setScenario] = useState<Option>(SCENARIOS[0]!);
   const [hoursUntilDue, setHoursUntilDue] = useState('16');
+  const [target, setTarget] = useState('');
+  const [listVersion, setListVersion] = useState(0);
   const [disputes, setDisputes] = useState<DisputeRow[]>([]);
   const [deadLetters, setDeadLetters] = useState<DeadLetterRow[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -133,6 +136,7 @@ function App() {
       call<DeadLetterRow[]>('listDeadLetters'),
     ]);
     setDisputes(rows);
+    setListVersion((v) => v + 1);
     setDeadLetters(dlq);
   }, []);
 
@@ -167,6 +171,17 @@ function App() {
       .catch(() => setIssueTypes([]));
   }, [projectKey]);
 
+  const targetOptions: Option[] = [
+    { label: 'The last test dispute sent', value: '' },
+    ...disputes
+      .filter((d) => d.simulated && d.outcome === 'open')
+      .map((d) => ({
+        label: `${d.issueKey ?? 'pending'}: ${money(d.amountMinor, d.currency)}, ${timeLeft(d.dueAt)}`,
+        value: d.key,
+      })),
+  ];
+  const selectedTarget = targetOptions.find((o) => o.value === target) ?? targetOptions[0]!;
+
   const run = async (label: string, action: () => Promise<void>) => {
     setBusy(label);
     setMessage(null);
@@ -198,6 +213,7 @@ function App() {
       const result = await call<SimResult>('sendTestDispute', {
         scenario: scenario.value,
         hoursUntilDue: Number(hoursUntilDue),
+        disputeKey: scenario.value === 'create' ? undefined : selectedTarget.value || undefined,
       });
       setLastSim(result);
       setMessage(
@@ -322,6 +338,17 @@ function App() {
             value={scenario}
             onChange={(option: Option) => setScenario(option)}
           />
+          {scenario.value !== 'create' && (
+            <>
+              <Label labelFor="target">Dispute to update</Label>
+              <Select
+                inputId="target"
+                options={targetOptions}
+                value={selectedTarget}
+                onChange={(option: Option) => setTarget(option.value)}
+              />
+            </>
+          )}
           {scenario.value === 'create' && (
             <>
               <Label labelFor="hours">Time left to respond</Label>
@@ -377,6 +404,7 @@ function App() {
       <Box>
         <Heading size="medium">Recent disputes</Heading>
         <DynamicTable
+          key={`disputes-${listVersion}`}
           caption="Most recently updated first"
           emptyView={<Text>No disputes yet. Send a test dispute above.</Text>}
           head={{
