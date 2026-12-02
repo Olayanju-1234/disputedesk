@@ -102,5 +102,7 @@ describe('agent tool text', () => {
       "G'day Team & friends",
     );
     assert.equal(cleanSearchText('Caf&#xe9; &unknown; ok'), 'Café &unknown; ok');
+    assert.equal(cleanSearchText('&#55357;&#56540; Policies'), '\u{1F4DC} Policies');
+    assert.equal(cleanSearchText('&#x1F4DC; Policies'), '\u{1F4DC} Policies');
   });
 });

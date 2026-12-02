@@ -87,9 +87,12 @@ const ENTITIES: Record<string, string> = {
 
 function decodeEntities(raw: string): string {
   return raw.replace(/&(#\d+|#x[0-9a-f]+|[a-z]+);/gi, (match, code: string) => {
-    if (code.startsWith('#x') || code.startsWith('#X'))
-      return String.fromCodePoint(parseInt(code.slice(2), 16));
-    if (code.startsWith('#')) return String.fromCodePoint(Number(code.slice(1)));
+    if (code.startsWith('#')) {
+      const n =
+        code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : Number(code.slice(1));
+      // Emoji arrive as two surrogate entities; fromCharCode keeps each half so adjacent halves pair up.
+      return n <= 0xffff ? String.fromCharCode(n) : String.fromCodePoint(n);
+    }
     return ENTITIES[code.toLowerCase()] ?? match;
   });
 }
