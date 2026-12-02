@@ -100,6 +100,7 @@ function decodeEntities(raw: string): string {
 /** Confluence search titles and excerpts carry highlight markers and HTML; strip them. */
 export function cleanSearchText(raw: string, max = 300): string {
   return decodeEntities(raw.replace(/@@@(end)?hl@@@/g, '').replace(/<[^>]+>/g, ''))
+    .replace(/\uFFFD/g, '')
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, max);
